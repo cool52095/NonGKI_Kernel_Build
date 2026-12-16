@@ -1,4 +1,4 @@
-name: Build Kernel OnePlus 8 (Realking)(OOS13.1) with KSU and SUSFS
+name: Build OnePlus 8 Droidspaces Kernel (Realking OOS13.1 LXC)
 on:
   workflow_call:
   workflow_dispatch:
