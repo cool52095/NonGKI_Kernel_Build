@@ -486,6 +486,14 @@ jobs:
           fi
           grep -n 'shrinker_rwsem' mm/vmscan.c | head -3
 
+          # KernelSU 当前 main 分支已移除 ksu_handle_devpts 实现；normal_patches.sh 仍往
+          # fs/devpts/inode.c 注入 extern 声明 + 调用，导致 vmlinux 链接时 undefined reference。
+          # 删除这两行注入即可（KernelSU main 不再使用该 hook）。
+          if [ -f fs/devpts/inode.c ]; then
+            sed -i '/ksu_handle_devpts/d' fs/devpts/inode.c
+            echo "devpts ksu_handle_devpts hooks removed"
+          fi
+
           echo "LXC_ENABLE=lxc" >> $GITHUB_ENV
 
       - name: Patch Kernel of SUSFS
