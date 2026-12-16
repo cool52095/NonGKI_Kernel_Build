@@ -28,7 +28,7 @@
 | `OnePlus8_IN2010_stock_dtbo_b.img` | 原厂 dtbo_b 备份（回滚用） | 25,165,824 | `b80d64ff92b4e80c0efccdfcb0f46515d5b05a6f6b848bf71189d02cba3f34e0` |
 | `OnePlus8_IN2010_stock_vbmeta_b.img` | 原厂 vbmeta_b 备份（回滚用） | 65,536 | `0eb85a191cc693fe9bab3127036f5cbbd16b16d77e1edda96db4a9c239143f67` |
 | `requirements_check_result.png` | Droidspaces 检查要求实测截图 | 163,790 | `11fc58e7101344ebd6b4f3f256b9e996a8cf254845b877f1524c762e1e3dda59` |
-| `Droidspaces_v2_使用与重编译说明.md` | 本文档 | — | — |
+| `Droidspaces_v2_README.md` | 本文档 | — | — |
 
 当前设备已刷状态（分区 sha256 与上表对应）：
 `boot_b` = `c765f2ce…`（v2 boot）　`vbmeta_b` = `05e0a3e3…`（禁用校验）　`dtbo_b` = `b80d64ff…`（原厂未动）
