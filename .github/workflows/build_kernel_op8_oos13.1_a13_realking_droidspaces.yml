@@ -268,10 +268,9 @@ jobs:
           fi
           echo "PACK_METHOD=${{ env.PACK_METHOD }}" >> $GITHUB_ENV
 
-          # [Droidspaces fix] 上游 op_kernel 分支已删除此补丁(404)，改为容错下载
-          wget -q https://raw.githubusercontent.com/JackA1ltman/NonGKI_Kernel_Patches/refs/heads/op_kernel/kona_oos/realking_op8_rm_next_and_backport.patch || echo "skip: rm_next patch not found upstream"
+          # [Droidspaces fix] 上游 op_kernel 分支已删除 realking_op8_rm_next_and_backport.patch(404)。
+          # 该补丁原本用于移除旧 KernelSU-Next，直接 rm 目录即可达到同样效果，不再下载补丁。
           rm -rf KernelSU-Next
-          if [ -s realking_op8_rm_next_and_backport.patch ]; then patch -p1 < realking_op8_rm_next_and_backport.patch || true; fi
           if [[ ${{ env.KERNELSU_METHOD }} == "shell" ]]; then
             curl -sSL ${{ env.KERNELSU_SOURCE }} | bash -s ${{ env.KERNELSU_BRANCH }}
           elif [[ ${{ env.KERNELSU_METHOD }} == "manual" ]]; then
