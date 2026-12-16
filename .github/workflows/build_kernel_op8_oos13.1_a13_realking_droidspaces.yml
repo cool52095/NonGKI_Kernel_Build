@@ -437,20 +437,25 @@ jobs:
         if: env.LXC_ENABLE == 'true'
         run: |
           cd $GITHUB_WORKSPACE/device_kernel
-          rm -rf lxc
-          git clone https://github.com/tomxi1997/lxc-docker-support-for-android.git lxc
-          echo 'source "lxc/Kconfig"' >> "Kconfig"
 
-          echo "CONFIG_DOCKER=y" >> ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }}
-
-          # ---- Droidspaces 补丁：补齐 LXC Kconfig 未 select 的必需项 ----
-          # SYSVIPC / IPC_NS 是 Droidspaces 必需，但 tomxi1997 的 Kconfig 只 select
-          # 了 POSIX_MQUEUE 和 PID_NS，未含 SYSVIPC；这里强制打开。
-          for opt in SYSVIPC POSIX_MQUEUE IPC_NS PID_NS UTS_NS USER_NS \
-                     DEVTMPFS OVERLAY_FS NET_NS VETH BRIDGE BRIDGE_NETFILTER \
-                     NF_TABLES NF_NAT_IPV6 IP6_NF_NAT IP6_NF_TARGET_MASQUERADE \
-                     NF_CONNTRACK_IPV6 MACVLAN CGROUP_PIDS CFS_BANDWIDTH \
-                     CGROUP_DEVICE CGROUP_FREEZER MEMCG CPUSETS; do
+          # ---- Droidspaces 最小化配置（v2）----
+          # v1 曾引入 tomxi1997/lxc-docker-support-for-android 的 Kconfig（CONFIG_DOCKER=y），
+          # 它 select 了大量 Droidspaces 不需要的子系统（MEMCG、RT_GROUP_SCHED、CGROUP_HUGETLB、
+          # IP_VS、CFQ_GROUP_IOSCHED 等），首次编译的内核刷入后极早期 panic（pstore 都来不及）。
+          # v2 不再引入 LXC Kconfig，只按 Droidspaces 官方 Kernel-Configuration.md 的 MUST 清单，
+          # 对照本机 stock /proc/config.gz 实际缺的项逐项开启（未列出的保持原厂 defconfig 值）。
+          #
+          # 官方清单里 MEMCG 为可选（缺失只影响 --memory 限制并告警），且 Realking 树在
+          # MEMCG=y 时会编到未维护的 shrinker/MEMCG_KMEM 代码，故本版不开启。
+          # 注：PSTORE/RAMOOPS 原厂 defconfig 与设备树（ramoops@0xB0000000）已具备，此处显式保留防丢。
+          for opt in SYSVIPC POSIX_MQUEUE PID_NS IPC_NS USER_NS \
+                     CGROUP_DEVICE CGROUP_NET_PRIO CFS_BANDWIDTH CGROUP_PIDS \
+                     DEVTMPFS FW_LOADER_COMPRESS \
+                     BRIDGE_NETFILTER NF_TABLES NETFILTER_XT_TARGET_MASQUERADE \
+                     NETFILTER_XT_MATCH_ADDRTYPE NF_CONNTRACK_NETLINK NF_CONNTRACK_IPV4 \
+                     IP6_NF_NAT IP6_NF_TARGET_MASQUERADE NF_CONNTRACK_IPV6 NF_NAT_IPV6 \
+                     MACVLAN \
+                     PSTORE PSTORE_CONSOLE PSTORE_PMSG PSTORE_RAM; do
             sed -i "/^# CONFIG_${opt} is not set/d; /^CONFIG_${opt}=/d" ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }}
             echo "CONFIG_${opt}=y" >> ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }}
           done
@@ -458,29 +463,19 @@ jobs:
           sed -i '/CONFIG_ANDROID_PARANOID_NETWORK/d' ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }}
           echo "# CONFIG_ANDROID_PARANOID_NETWORK is not set" >> ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }}
 
+          # 降级确认：确保 MEMCG 维持 defconfig 原值 n（pstore/ramoops 原厂已开：PSTORE/RAM 等）
+          echo "[Droidspaces v2] MEMCG line in defconfig:"
+          grep -nE "CONFIG_(MEMCG|PSTORE|RAMOOPS)" ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }} || true
+
           #sed -i '/CONFIG_LOCALVERSION/d' ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }}
           #echo 'CONFIG_LOCALVERSION="-LXC"' >> ./arch/arm64/configs/${{ env.DEFCONFIG_NAME }}
 
-          chmod +x $GITHUB_WORKSPACE/device_kernel/lxc/runcpatch.sh
-          if [ -f $GITHUB_WORKSPACE/device_kernel/kernel/cgroup/cgroup.c ]; then
-              sh $GITHUB_WORKSPACE/device_kernel/lxc/runcpatch.sh $GITHUB_WORKSPACE/device_kernel/kernel/cgroup/cgroup.c
-          fi
-
-          if [ -f $GITHUB_WORKSPACE/device_kernel/kernel/cgroup.c ]; then
-              sh $GITHUB_WORKSPACE/device_kernel/lxc/runcpatch.sh $GITHUB_WORKSPACE/device_kernel/kernel/cgroup.c
-          fi
-
-          if [ -f $GITHUB_WORKSPACE/device_kernel/net/netfilter/xt_qtaguid.c ]; then
-              patch -p0 < $GITHUB_WORKSPACE/device_kernel/lxc/xt_qtaguid.patch || true
-          fi
-
-          # ---- Droidspaces 补丁（4.19.157 适配）----
-          # ds01 针对 net/netfilter/xt_qtaguid.c，此内核树无该文件，跳过。
-          # ds02 的 cgroup 前缀修复已由 LXC runcpatch.sh 精确写入 cgroup_add_file()，
-          # 不再重复应用官方 patch（其上下文在 4.19.157 会 fuzz 匹配到 cgroup_apply_control_enable 造成编译失败）。
+          # ---- Droidspaces 补丁 ----
+          # 1) xt_qtaguid（官方 ds01）：本内核树无 net/netfilter/xt_qtaguid.c，跳过。
+          # 2) cgroup 文件前缀（官方 ds02 / LXC runcpatch.sh）：v2 先不打，验证内核本身可启动后再加回。
           #
           # 修复 Realking 源码移植细粒度 shrinker 锁的遗漏：源码删除了 shrinker_rwsem 定义，
-          # 但 CONFIG_MEMCG_KMEM 代码块仍引用它；补回声明以便开启 CONFIG_MEMCG 后能编译。
+          # 但 CONFIG_MEMCG_KMEM 代码块仍引用它；保留声明（MEMCG=n 时该块不参与编译，无害）。
           if ! grep -q '^static DECLARE_RWSEM(shrinker_rwsem);' mm/vmscan.c 2>/dev/null; then
             sed -i 's/^static DEFINE_RWLOCK(shrinker_rwlock);$/static DEFINE_RWLOCK(shrinker_rwlock);\nstatic DECLARE_RWSEM(shrinker_rwsem);/' mm/vmscan.c
           fi
