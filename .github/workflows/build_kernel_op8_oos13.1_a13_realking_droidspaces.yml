@@ -268,9 +268,10 @@ jobs:
           fi
           echo "PACK_METHOD=${{ env.PACK_METHOD }}" >> $GITHUB_ENV
 
-          wget https://raw.githubusercontent.com/JackA1ltman/NonGKI_Kernel_Patches/refs/heads/op_kernel/kona_oos/realking_op8_rm_next_and_backport.patch
+          # [Droidspaces fix] 上游 op_kernel 分支已删除此补丁(404)，改为容错下载
+          wget -q https://raw.githubusercontent.com/JackA1ltman/NonGKI_Kernel_Patches/refs/heads/op_kernel/kona_oos/realking_op8_rm_next_and_backport.patch || echo "skip: rm_next patch not found upstream"
           rm -rf KernelSU-Next
-          patch -p1 < realking_op8_rm_next_and_backport.patch
+          if [ -s realking_op8_rm_next_and_backport.patch ]; then patch -p1 < realking_op8_rm_next_and_backport.patch || true; fi
           if [[ ${{ env.KERNELSU_METHOD }} == "shell" ]]; then
             curl -sSL ${{ env.KERNELSU_SOURCE }} | bash -s ${{ env.KERNELSU_BRANCH }}
           elif [[ ${{ env.KERNELSU_METHOD }} == "manual" ]]; then
@@ -325,11 +326,14 @@ jobs:
             echo "Disabled SUSFS !"
           fi
 
-          # Remove Patch
-          git clone https://github.com/${{ env.PATCHES_SOURCE }}.git -b ${{ env.PATCHES_BRANCH }} NonGKI_Kernel_Patches --depth=1 # It's not necessary.
-          cp NonGKI_Kernel_Patches/kona_oos/realking_op8_rm_all_normal_patch.patch ./
-
-          patch -p1 < realking_op8_rm_all_normal_patch.patch || true
+          # Remove Patch [Droidspaces fix] 上游已删除此补丁，容错处理
+          git clone https://github.com/${{ env.PATCHES_SOURCE }}.git -b ${{ env.PATCHES_BRANCH }} NonGKI_Kernel_Patches --depth=1 || echo "skip: patches repo unavailable"
+          if [ -f NonGKI_Kernel_Patches/kona_oos/realking_op8_rm_all_normal_patch.patch ]; then
+            cp NonGKI_Kernel_Patches/kona_oos/realking_op8_rm_all_normal_patch.patch ./
+            patch -p1 < realking_op8_rm_all_normal_patch.patch || true
+          else
+            echo "skip: rm_all_normal patch not found upstream"
+          fi
 
       - name: Patch Kernel for no-kprobe
         run: |
@@ -513,11 +517,17 @@ jobs:
       - name: ReKernel Supported
         run: |
           cd $GITHUB_WORKSPACE/device_kernel/
-          cp NonGKI_Kernel_Patches/kona_oos/4_19_rekernel.patch ./
-          cp NonGKI_Kernel_Patches/kona_oos/rekernel_fixed.patch ./
-
-          patch -p1 < 4_19_rekernel.patch || true
-          patch -p1 < rekernel_fixed.patch || true
+          # [Droidspaces fix] 上游已删除这些补丁，容错处理；Re:Kernel 非 Droidspaces 必需
+          if [ -f NonGKI_Kernel_Patches/kona_oos/4_19_rekernel.patch ]; then
+            cp NonGKI_Kernel_Patches/kona_oos/4_19_rekernel.patch ./
+            patch -p1 < 4_19_rekernel.patch || true
+          else
+            echo "skip: rekernel patch not found upstream"
+          fi
+          if [ -f NonGKI_Kernel_Patches/kona_oos/rekernel_fixed.patch ]; then
+            cp NonGKI_Kernel_Patches/kona_oos/rekernel_fixed.patch ./
+            patch -p1 < rekernel_fixed.patch || true
+          fi
 
       - name: Fixed Kernel Patch
         if: env.SUSFS_ENABLE == 'true' && env.SUSFS_FIXED == 'true'
