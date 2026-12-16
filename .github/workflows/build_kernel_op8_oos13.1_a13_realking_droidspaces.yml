@@ -474,11 +474,17 @@ jobs:
               patch -p0 < $GITHUB_WORKSPACE/device_kernel/lxc/xt_qtaguid.patch || true
           fi
 
-          # ---- 应用 Droidspaces 官方 non-GKI 补丁（与本 workflow 内 LXC 补丁等效，二选一即可）----
-          curl -fsSL -o /tmp/ds01.patch https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/non-GKI/01.fix_kernel_panic_in_xt_qtaguid.patch || true
-          curl -fsSL -o /tmp/ds02.patch "https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/non-GKI/02.fix_restore%20cgroup%20file%20prefix%20handling%20.patch" || true
-          [ -s /tmp/ds01.patch ] && patch -p1 < /tmp/ds01.patch || true
-          [ -s /tmp/ds02.patch ] && patch -p1 < /tmp/ds02.patch || true
+          # ---- Droidspaces 补丁（4.19.157 适配）----
+          # ds01 针对 net/netfilter/xt_qtaguid.c，此内核树无该文件，跳过。
+          # ds02 的 cgroup 前缀修复已由 LXC runcpatch.sh 精确写入 cgroup_add_file()，
+          # 不再重复应用官方 patch（其上下文在 4.19.157 会 fuzz 匹配到 cgroup_apply_control_enable 造成编译失败）。
+          #
+          # 修复 Realking 源码移植细粒度 shrinker 锁的遗漏：源码删除了 shrinker_rwsem 定义，
+          # 但 CONFIG_MEMCG_KMEM 代码块仍引用它；补回声明以便开启 CONFIG_MEMCG 后能编译。
+          if ! grep -q '^static DECLARE_RWSEM(shrinker_rwsem);' mm/vmscan.c 2>/dev/null; then
+            sed -i 's/^static DEFINE_RWLOCK(shrinker_rwlock);$/static DEFINE_RWLOCK(shrinker_rwlock);\nstatic DECLARE_RWSEM(shrinker_rwsem);/' mm/vmscan.c
+          fi
+          grep -n 'shrinker_rwsem' mm/vmscan.c | head -3
 
           echo "LXC_ENABLE=lxc" >> $GITHUB_ENV
 
